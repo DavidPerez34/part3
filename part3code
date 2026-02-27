@@ -1,0 +1,116 @@
+.equ SEVENSEG_BASE, 0xFF200020
+.equ UART_BASE, 0xFF201000
+
+        .global _start
+        .text
+
+_start:
+        LDR r0, =SEVENSEG_BASE   @ HEX3–HEX0 base
+
+        MOV r3, #0               @ HEX3
+        MOV r4, #0               @ HEX2
+        MOV r5, #0               @ HEX1
+        MOV r6, #0               @ HEX0
+
+        LDR r8, =message         @ pointer to message
+
+main_loop:
+
+        @ Update HEX digits
+        
+        LDR r1, =seven_seg_table
+
+        LDRB r2, [r1, r3]
+        AND r2, r2, #0x7F
+        LSL r2, r2, #24
+
+        LDRB r7, [r1, r4]
+        AND r7, r7, #0x7F
+        LSL r7, r7, #16
+        ORR r2, r2, r7
+
+        LDRB r7, [r1, r5]
+        AND r7, r7, #0x7F
+        LSL r7, r7, #8
+        ORR r2, r2, r7
+
+        LDRB r7, [r1, r6]
+        AND r7, r7, #0x7F
+        ORR r2, r2, r7
+
+        STR r2, [r0]             @ write to HEX3–HEX0
+
+        BL delay                  @ optional visible delay
+
+        
+        @ Send the message over UART
+        
+        LDR r8, =message
+        BL uart_send_string
+
+        
+        @ Increment counter
+        
+        ADD r6, r6, #1
+        CMP r6, #10
+        BLT skip_c0
+        MOV r6, #0
+        ADD r5, r5, #1
+skip_c0:
+        CMP r5, #10
+        BLT skip_c1
+        MOV r5, #0
+        ADD r4, r4, #1
+skip_c1:
+        CMP r4, #10
+        BLT skip_c2
+        MOV r4, #0
+        ADD r3, r3, #1
+skip_c2:
+        CMP r3, #10
+        BLT skip_c3
+        MOV r3, #0
+skip_c3:
+
+        B main_loop
+
+@ Send null-terminated string in r8 over UART
+
+uart_send_string:
+    PUSH {r7,r8}         @ save
+send_loop:
+    LDRB r7, [r8], #1
+    CMP r7, #0
+    BEQ send_done
+    LDR r1, =UART_BASE+0x0
+    STRB r7, [r1]
+    B send_loop
+send_done:
+    POP {r7,r8}          @ restore
+    BX lr
+
+
+@ Delay routine
+
+delay:
+        LDR r3, =0x300000
+delay_loop:
+        SUBS r3, r3, #1
+        BNE delay_loop
+        BX lr
+
+@ data
+message:
+        .asciz "HELLO ALL. I AM HERE\n"
+
+seven_seg_table:
+        .byte 0x3F    @ 0
+        .byte 0x06    @ 1
+        .byte 0x5B    @ 2
+        .byte 0x4F    @ 3
+        .byte 0x66    @ 4
+        .byte 0x6D    @ 5
+        .byte 0x7D    @ 6
+        .byte 0x07    @ 7
+        .byte 0x7F    @ 8
+        .byte 0x6F    @ 9
